@@ -2,238 +2,233 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
+import seaborn as sns
 import os
 
 # -----------------------------------------------
-# SETUP — Load data and set chart style
+# SETUP
 # -----------------------------------------------
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
-data_path = os.path.join(script_dir, "..", "data", "stock_prices.csv")
+data_path = os.path.join(script_dir, "..", "data",
+                         "nifty_sector_data.csv")
 output_dir = os.path.join(script_dir, "..", "output")
 
-# Load the price data
 df = pd.read_csv(data_path, index_col=0, parse_dates=True)
-
-# Calculate daily returns
 daily_returns = df.pct_change().dropna()
-
-# -----------------------------------------------
-# WHY WE SET STYLE:
-# matplotlib default charts look like student homework
-# We apply a clean style and custom colors
-# so our charts look professional
-# -----------------------------------------------
 
 plt.style.use("seaborn-v0_8-whitegrid")
 
-# Custom color for each sector — chosen deliberately
-# not default blue/orange/green
 colors = {
-    "Infosys_IT": "#2196F3",      # Blue — tech
-    "HDFC_Bank": "#F44336",       # Red — banking
-    "Sun_Pharma": "#4CAF50",      # Green — health
-    "Maruti_Auto": "#FF9800",     # Orange — auto
-    "HUL_FMCG": "#9C27B0"        # Purple — consumer
+    "Nifty_IT": "#2196F3",
+    "Nifty_Bank": "#F44336",
+    "Nifty_Pharma": "#4CAF50",
+    "Nifty_Auto": "#FF9800",
+    "Nifty_FMCG": "#9C27B0"
 }
 
 # -----------------------------------------------
-# CHART 1: Cumulative Returns Over Time
+# CHART 1: CUMULATIVE RETURNS
 # -----------------------------------------------
-# This shows the journey of Rs.100 invested
-# in each sector from Jan 2020 to Jan 2026
-# It makes the COVID crash and recovery visible
 
-# (1 + daily_returns) converts % to multiplier
-# .cumprod() multiplies all daily multipliers together
-# This gives us cumulative growth from day 1
-cumulative_returns = (1 + daily_returns).cumprod()
-
-# Multiply by 100 so we start at Rs.100
-# Makes it easy to read — "Rs.100 became Rs.420"
-cumulative_returns = cumulative_returns * 100
+cumulative = (1 + daily_returns).cumprod() * 100
 
 fig, ax = plt.subplots(figsize=(14, 7))
 
-# Plot each stock as a separate line
-for column in cumulative_returns.columns:
-    ax.plot(
-        cumulative_returns.index,
-        cumulative_returns[column],
-        label=column,
-        color=colors[column],
-        linewidth=2
-    )
+for col in cumulative.columns:
+    ax.plot(cumulative.index, cumulative[col],
+            label=col, color=colors[col], linewidth=2)
 
-# Add a horizontal line at Rs.100
-# This is the starting value — anything above
-# this line is profit, below is loss
-ax.axhline(
-    y=100,
-    color="black",
-    linestyle="--",
-    linewidth=1,
-    alpha=0.5,
-    label="Starting Value (Rs.100)"
-)
+ax.axhline(y=100, color="black", linestyle="--",
+           linewidth=1, alpha=0.5, label="Starting Value")
 
-# Add annotation for COVID crash
-# This adds the story directly on the chart
-import pandas as pd
 ax.annotate(
     "COVID Crash\nMarch 2020",
-    xy=(pd.Timestamp("2020-03-23"), 60),
-    xytext=(pd.Timestamp("2020-06-01"), 50),
-    fontsize=9,
-    color="red",
+    xy=(pd.Timestamp("2020-03-24"), 75),
+    xytext=(pd.Timestamp("2020-07-01"), 60),
+    fontsize=9, color="red",
     arrowprops=dict(arrowstyle="->", color="red")
 )
 
+# Add final value labels at end of each line
+for col in cumulative.columns:
+    final_val = cumulative[col].iloc[-1]
+    ax.annotate(
+        f"{final_val:.0f}",
+        xy=(cumulative.index[-1], final_val),
+        xytext=(5, 0),
+        textcoords="offset points",
+        fontsize=9,
+        color=colors[col],
+        fontweight="bold"
+    )
+
 ax.set_title(
-    "Growth of Rs.100 Invested in Indian Sectors (2020-2026)\n"
-    "Sun Pharma delivered 4.2x returns — best among all sectors",
-    fontsize=14,
-    fontweight="bold",
-    pad=15
+    "Growth of Rs.100 Invested in Nifty Sectors (2020-2026)\n"
+    "Nifty Auto delivered 3.4x returns — best among all sectors",
+    fontsize=14, fontweight="bold", pad=15
 )
 ax.set_xlabel("Date", fontsize=12)
 ax.set_ylabel("Value of Rs.100 Investment", fontsize=12)
 ax.legend(loc="upper left", fontsize=10)
-ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("Rs.%.0f"))
+ax.yaxis.set_major_formatter(
+    mticker.FormatStrFormatter("Rs.%.0f"))
 
 plt.tight_layout()
-chart1_path = os.path.join(output_dir, "chart1_cumulative_returns.png")
-plt.savefig(chart1_path, dpi=150, bbox_inches="tight")
+plt.savefig(os.path.join(output_dir,
+            "chart1_cumulative_returns.png"),
+            dpi=150, bbox_inches="tight")
 plt.close()
-print("Chart 1 saved")
+print("Chart 1 saved — Cumulative Returns")
 
 # -----------------------------------------------
-# CHART 2: Total Return vs Volatility Scatter Plot
+# CHART 2: RISK vs RETURN SCATTER
+# with drawdown as bubble size
 # -----------------------------------------------
-# This is the risk-return tradeoff chart
-# X axis = risk (volatility)
-# Y axis = reward (total return)
-# Ideal position = top left (high return, low risk)
 
 total_return = (1 + daily_returns).prod() - 1
+annualized_return = (1 + total_return) ** (1/6) - 1
 volatility = daily_returns.std() * (252 ** 0.5)
 
-fig, ax = plt.subplots(figsize=(10, 7))
+def max_drawdown(returns):
+    cumulative = (1 + returns).cumprod()
+    rolling_max = cumulative.cummax()
+    drawdown = (cumulative - rolling_max) / rolling_max
+    return drawdown.min()
+
+max_dd = daily_returns.apply(max_drawdown)
+
+fig, ax = plt.subplots(figsize=(11, 8))
 
 for stock in df.columns:
+    # Bubble size = absolute max drawdown
+    # Larger bubble = deeper crash = more dangerous
+    size = abs(max_dd[stock]) * 3000
+
     ax.scatter(
         volatility[stock] * 100,
         total_return[stock] * 100,
         color=colors[stock],
-        s=200,        # size of dot
-        zorder=5      # draw on top
+        s=size,
+        alpha=0.7,
+        zorder=5
     )
-    # Label each dot with stock name
     ax.annotate(
-        stock,
-        xy=(volatility[stock] * 100, total_return[stock] * 100),
-        xytext=(5, 5),
+        f"{stock}\n({max_dd[stock]*100:.1f}% max drawdown)",
+        xy=(volatility[stock] * 100,
+            total_return[stock] * 100),
+        xytext=(8, 5),
         textcoords="offset points",
-        fontsize=10,
+        fontsize=9,
         fontweight="bold",
         color=colors[stock]
     )
 
 ax.set_title(
-    "Risk vs Return: Indian Sectors (2020-2026)\n"
-    "Top-left = ideal (high return, low risk)",
-    fontsize=14,
-    fontweight="bold"
+    "Risk vs Return: Nifty Sectors (2020-2026)\n"
+    "Bubble size = Maximum Drawdown (larger = more dangerous)",
+    fontsize=14, fontweight="bold"
 )
-ax.set_xlabel("Annualized Volatility / Risk (%)", fontsize=12)
+ax.set_xlabel("Annualized Volatility (%)", fontsize=12)
 ax.set_ylabel("Total Return (%)", fontsize=12)
 
-# Add quadrant lines to make it easier to read
 ax.axhline(y=total_return.mean() * 100, color="gray",
            linestyle="--", alpha=0.5, label="Average Return")
 ax.axvline(x=volatility.mean() * 100, color="gray",
-           linestyle=":", alpha=0.5, label="Average Risk")
+           linestyle=":", alpha=0.5, label="Average Volatility")
 ax.legend(fontsize=10)
 
 plt.tight_layout()
-chart2_path = os.path.join(output_dir, "chart2_risk_return.png")
-plt.savefig(chart2_path, dpi=150, bbox_inches="tight")
+plt.savefig(os.path.join(output_dir,
+            "chart2_risk_return.png"),
+            dpi=150, bbox_inches="tight")
 plt.close()
-print("Chart 2 saved")
+print("Chart 2 saved — Risk vs Return")
 
 # -----------------------------------------------
-# CHART 3: Sharpe Ratio Bar Chart
+# CHART 3: MAXIMUM DRAWDOWN BAR CHART
 # -----------------------------------------------
-# This is the single most important chart
-# It shows risk-adjusted performance
-# One bar per sector, sorted best to worst
 
-risk_free_rate = 0.06
-annualized_return = (1 + total_return) ** (1/6) - 1
-sharpe = (annualized_return - risk_free_rate) / volatility
-sharpe_sorted = sharpe.sort_values(ascending=False)
+max_dd_sorted = max_dd.sort_values()
 
 fig, ax = plt.subplots(figsize=(10, 6))
 
-bar_colors = [colors[s] for s in sharpe_sorted.index]
+bar_colors = [colors[s] for s in max_dd_sorted.index]
+bars = ax.bar(max_dd_sorted.index,
+              max_dd_sorted.values * 100,
+              color=bar_colors,
+              edgecolor="white")
 
-bars = ax.bar(
-    sharpe_sorted.index,
-    sharpe_sorted.values,
-    color=bar_colors,
-    edgecolor="white",
-    linewidth=0.5
-)
-
-# Add value labels on each bar
-for bar, value in zip(bars, sharpe_sorted.values):
+for bar, value in zip(bars, max_dd_sorted.values):
     ax.text(
         bar.get_x() + bar.get_width() / 2,
-        bar.get_height() + 0.01,
-        f"{value:.2f}",
-        ha="center",
-        va="bottom",
-        fontsize=11,
-        fontweight="bold"
+        bar.get_height() / 2,
+        f"{value*100:.1f}%",
+        ha="center", va="center",
+        fontsize=11, fontweight="bold",
+        color="white"
     )
 
-# Add reference line at 0
-# Anything below 0 = worse than fixed deposit
 ax.axhline(y=0, color="black", linewidth=1)
-ax.text(
-    4.5, 0.02,
-    "Below 0 = worse than FD",
-    fontsize=9,
-    color="red"
-)
-
 ax.set_title(
-    "Sharpe Ratio by Sector (2020-2026)\n"
-    "Higher = better return per unit of risk taken",
-    fontsize=14,
-    fontweight="bold"
+    "Maximum Drawdown by Nifty Sector (2020-2026)\n"
+    "Worst peak-to-trough loss an investor would have faced",
+    fontsize=14, fontweight="bold"
 )
 ax.set_xlabel("Sector", fontsize=12)
-ax.set_ylabel("Sharpe Ratio", fontsize=12)
-ax.set_xticklabels(sharpe_sorted.index, rotation=15)
+ax.set_ylabel("Maximum Drawdown (%)", fontsize=12)
+ax.set_xticklabels(max_dd_sorted.index, rotation=15)
 
 plt.tight_layout()
-chart3_path = os.path.join(output_dir, "chart3_sharpe_ratio.png")
-plt.savefig(chart3_path, dpi=150, bbox_inches="tight")
+plt.savefig(os.path.join(output_dir,
+            "chart3_max_drawdown.png"),
+            dpi=150, bbox_inches="tight")
 plt.close()
-print("Chart 3 saved")
+print("Chart 3 saved — Maximum Drawdown")
 
 # -----------------------------------------------
-# CHART 4: Correlation Heatmap
+# CHART 4: ROLLING 1-YEAR RETURNS
 # -----------------------------------------------
-# Correlation shows how sectors move together
-# 1.0 = move in perfect sync
-# 0.0 = move independently
-# -1.0 = move in opposite directions
-# For portfolio diversification you WANT
-# low correlation between sectors
 
-import seaborn as sns
+rolling_1yr = daily_returns.rolling(252).apply(
+    lambda x: (1 + x).prod() - 1
+) * 100
+
+fig, ax = plt.subplots(figsize=(14, 7))
+
+for col in rolling_1yr.columns:
+    ax.plot(rolling_1yr.index, rolling_1yr[col],
+            label=col, color=colors[col],
+            linewidth=1.5, alpha=0.8)
+
+ax.axhline(y=0, color="black", linewidth=1.5,
+           linestyle="--")
+ax.fill_between(rolling_1yr.index, 0,
+                rolling_1yr.min(axis=1),
+                alpha=0.05, color="red",
+                label="Loss zone")
+
+ax.set_title(
+    "Rolling 1-Year Returns by Nifty Sector (2020-2026)\n"
+    "Shows return for every possible 1-year holding period",
+    fontsize=14, fontweight="bold"
+)
+ax.set_xlabel("Date (end of 1-year window)", fontsize=12)
+ax.set_ylabel("1-Year Return (%)", fontsize=12)
+ax.legend(loc="upper right", fontsize=10)
+ax.yaxis.set_major_formatter(
+    mticker.FormatStrFormatter("%.0f%%"))
+
+plt.tight_layout()
+plt.savefig(os.path.join(output_dir,
+            "chart4_rolling_returns.png"),
+            dpi=150, bbox_inches="tight")
+plt.close()
+print("Chart 4 saved — Rolling Returns")
+
+# -----------------------------------------------
+# CHART 5: CORRELATION HEATMAP
+# -----------------------------------------------
 
 correlation = daily_returns.corr()
 
@@ -241,11 +236,9 @@ fig, ax = plt.subplots(figsize=(9, 7))
 
 sns.heatmap(
     correlation,
-    annot=True,          # show numbers in each cell
-    fmt=".2f",           # 2 decimal places
-    cmap="RdYlGn",       # Red = low, Yellow = medium, Green = high
-    vmin=0,              # minimum value for color scale
-    vmax=1,              # maximum value for color scale
+    annot=True, fmt=".2f",
+    cmap="RdYlGn",
+    vmin=0, vmax=1,
     square=True,
     linewidths=0.5,
     ax=ax
@@ -253,16 +246,15 @@ sns.heatmap(
 
 ax.set_title(
     "Sector Correlation Matrix (2020-2026)\n"
-    "Low correlation = better diversification",
-    fontsize=14,
-    fontweight="bold"
+    "Low correlation = better portfolio diversification",
+    fontsize=14, fontweight="bold"
 )
 
 plt.tight_layout()
-chart4_path = os.path.join(output_dir, "chart4_correlation.png")
-plt.savefig(chart4_path, dpi=150, bbox_inches="tight")
+plt.savefig(os.path.join(output_dir,
+            "chart5_correlation.png"),
+            dpi=150, bbox_inches="tight")
 plt.close()
-print("Chart 4 saved")
+print("Chart 5 saved — Correlation")
 
-print("\nAll charts saved to output/ folder")
-print("Check output/ folder to view them")
+print("\nAll 5 charts saved to output/ folder")

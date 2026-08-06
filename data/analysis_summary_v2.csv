@@ -1,0 +1,6 @@
+,Total_Return_Pct,Annualized_Return_Pct,Volatility_Pct,Sharpe_Ratio,Max_Drawdown_Pct,Rolling_1yr_Avg_Pct,Rolling_1yr_Pct_Positive
+Nifty_IT,141.2,15.8,23.5,0.42,-33.3,22.5,68.5
+Nifty_Bank,83.6,10.7,24.2,0.19,-47.4,19.8,95.6
+Nifty_Pharma,182.1,18.9,19.2,0.67,-23.6,20.0,72.5
+Nifty_Auto,241.0,22.7,23.1,0.72,-46.4,30.5,91.7
+Nifty_FMCG,83.3,10.6,16.4,0.28,-26.3,14.1,84.6
